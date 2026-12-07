@@ -24,7 +24,7 @@ import { categoryModel } from "@/models/category-models";
 import { subcategoryModel } from "@/models/sub-cat-models";
 import { europeanCountries } from "@/database/europe";
 import { asianCountries } from "@/database/asianCountry";
-import { normalizeViesCountryCode } from "@/database/euVatRates";
+import { normalizeViesCountryCode, parseEuVatInput } from "@/database/euVatRates";
 import { calculateVat } from "@/lib/calculateVat";
 import sanitizeHtml from "sanitize-html";
 import Stripe from "stripe";
@@ -1756,15 +1756,31 @@ async function resolveVies(vatNumber) {
   const raw = String(vatNumber || "").replace(/\s+/g, "");
   if (raw.length < 3) return null;
 
-  const result = await euUkVatCheck(raw.slice(0, 2), raw.slice(2));
+  const parsed = parseEuVatInput(raw);
+  if (!parsed) {
+    return {
+      checkedAt: new Date().toISOString(),
+      requestedNumber: raw,
+      countryCode: "",
+      valid: false,
+      unavailable: false,
+      formatError: true,
+      name: null,
+      address: null,
+      requestDate: null,
+    };
+  }
+
+  const result = await euUkVatCheck(parsed.countryCode, parsed.vatNumber);
   const unavailable = result?.unavailable === true || result?.error === "VAT_CHECK_FAILED";
 
   return {
     checkedAt: result?.checkedAt || new Date().toISOString(),
-    requestedNumber: result?.requestedNumber || raw,
-    countryCode: result?.countryCode || normalizeViesCountryCode(raw.slice(0, 2)),
+    requestedNumber: result?.requestedNumber || `${parsed.countryCode}${parsed.vatNumber}`,
+    countryCode: result?.countryCode || parsed.countryCode,
     valid: result?.valid === true,
     unavailable,
+    formatError: false,
     name: result?.name || null,
     address: result?.address || null,
     requestDate: result?.requestDate || null,

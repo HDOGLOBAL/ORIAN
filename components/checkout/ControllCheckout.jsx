@@ -543,6 +543,7 @@ export default function CheckoutPage({
   const [vatRequest, setVatRequest] = useState("");
   const [vatNonce, setVatNonce] = useState(0);
   const [quote, setQuote] = useState(null);
+  const [quotedVatRequest, setQuotedVatRequest] = useState("");
   const [quoteLoading, setQuoteLoading] = useState(false);
   const [errors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -552,16 +553,19 @@ export default function CheckoutPage({
   useEffect(() => {
     let cancelled = false;
 
+    const requested = vatRequest;
+
     async function loadQuote() {
       setQuoteLoading(true);
       const res = await previewCheckoutVat({
         trackingId,
         state: formData.state,
         couponCode: appliedCoupon?.code || "",
-        vatNumber: vatRequest,
+        vatNumber: requested,
       });
       if (!cancelled) {
         setQuote(res?.success ? res : null);
+        setQuotedVatRequest(requested);
         setQuoteLoading(false);
       }
     }
@@ -577,13 +581,17 @@ export default function CheckoutPage({
       alert(getText("vatShort"));
       return;
     }
+    setQuoteLoading(true);
     setVatRequest(vat.trim());
     setVatNonce((current) => current + 1);
   };
 
   const vatQuote = quote?.vat;
-  const vatStatus = !vatRequest || !vatQuote
+  const quoteMatchesRequest = quotedVatRequest === vatRequest;
+  const vatStatus = !vatRequest || !vatQuote || quoteLoading || !quoteMatchesRequest
     ? null
+    : vatQuote.vies?.formatError
+    ? { tone: "bad", text: getText("vatShort") }
     : vatQuote.vies?.unavailable
     ? { tone: "bad", text: getText("vatError") }
     : vatQuote.scheme === "intra_community_exempt"

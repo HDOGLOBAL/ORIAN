@@ -50,3 +50,68 @@ export function normalizeViesCountryCode(code) {
   if (cleaned === "GR") return "EL";
   return cleaned;
 }
+
+const VIES_PREFIXES = new Set(
+  EU_VAT_RATES.flatMap((country) => [country.code, country.viesCode])
+);
+
+const VAT_INPUT_LABELS = [
+  "INTRACOMMUNAUTAIRE",
+  "INTRACOMUNITARIO",
+  "INTRACOMUNITARIA",
+  "NUMERO",
+  "NUMBER",
+  "MWST",
+  "USTID",
+  "TVA",
+  "VAT",
+  "IVA",
+  "UID",
+  "NO",
+  "NR",
+];
+
+function countryPrefixAtStart(value) {
+  const prefix = value.slice(0, 2);
+  if (!VIES_PREFIXES.has(prefix) || value.length < 4) return null;
+  return {
+    countryCode: normalizeViesCountryCode(prefix),
+    vatNumber: value.slice(2),
+  };
+}
+
+function withoutLeadingLabel(value) {
+  return VAT_INPUT_LABELS.find((label) => value.startsWith(label)) || "";
+}
+
+// Accepts FR123..., FR 12 345 678 901, and invoice text such as "N° TVA : FR...".
+export function parseEuVatInput(input) {
+  let value = String(input || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (value.length < 4) return null;
+
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const direct = countryPrefixAtStart(value);
+    if (direct) return direct;
+
+    const label = withoutLeadingLabel(value);
+    if (label) {
+      value = value.slice(label.length);
+      continue;
+    }
+
+    if (value.startsWith("N")) {
+      const withoutDegreeMark = value.slice(1);
+      const nested = countryPrefixAtStart(withoutDegreeMark);
+      if (nested) return nested;
+      const nestedLabel = withoutLeadingLabel(withoutDegreeMark);
+      if (nestedLabel) {
+        value = withoutDegreeMark.slice(nestedLabel.length);
+        continue;
+      }
+    }
+
+    return null;
+  }
+
+  return countryPrefixAtStart(value);
+}
