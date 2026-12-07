@@ -2,12 +2,9 @@
 import Cookies from "js-cookie";
 import { convertPrice } from "@/utils/getExchangeRates";
 import Image from "next/image";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import countries from "@/database/countries.json";
-import { calculateTotalByFields } from "@/utils/healperFunc";
-import { europeanCountries } from "@/database/europe";
-import { asianCountries } from "@/database/asianCountry";
-import { euUkVatCheck, placeOrder } from "@/database/queries";
+import { placeOrder, previewCheckoutVat } from "@/database/queries";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useDomain } from "@/providers/useDomain";
@@ -263,40 +260,58 @@ export default function CheckoutPage({
 
     // Messages
     vatValidPt: {
-      en: "✓ VAT number recorded - VAT still applies (Portuguese customers are always charged VAT)",
-      pt: "✓ Número VAT registado - IVA ainda se aplica (clientes portugueses pagam sempre IVA)",
-      fr: "✓ Numéro TVA enregistré - TVA toujours applicable (les clients portugais paient toujours la TVA)",
-      es: "✓ Número IVA registrado - IVA aún aplica (los clientes portugueses siempre pagan IVA)",
-      he: "✓ מספר מע\"מ נרשם - מע\"מ עדיין חל (לקוחות פורטוגל תמיד משלמים מע\"מ)",
-      de: "✓ USt-IdNr. erfasst - MwSt. gilt weiterhin (portugiesische Kunden zahlen immer MwSt.)",
-      it: "✓ Numero IVA registrato - IVA ancora applicabile (i clienti portoghesi pagano sempre l'IVA)",
+      en: "✓ Portuguese VAT number recorded. It does not qualify for an exemption.",
+      pt: "✓ Número VAT português registado. Não dá direito a isenção.",
+      fr: "✓ Numéro de TVA portugais enregistré. Il ne donne pas droit à une exonération.",
+      es: "✓ Número de IVA portugués registrado. No da derecho a exención.",
+      he: "✓ מספר מע\"מ פורטוגלי נרשם. הוא לא מעניק פטור.",
+      de: "✓ Portugiesische USt-IdNr. erfasst. Sie berechtigt nicht zur Steuerbefreiung.",
+      it: "✓ Partita IVA portoghese registrata. Non dà diritto all'esenzione.",
+    },
+    vatDestinationPt: {
+      en: "Delivery in Portugal. 23% VAT applies.",
+      pt: "Entrega em Portugal. Aplica-se IVA de 23%.",
+      fr: "Livraison au Portugal. TVA de 23 % applicable.",
+      es: "Entrega en Portugal. Se aplica un 23% de IVA.",
+      he: "משלוח לפורטוגל. חל מע\"מ של 23%.",
+      de: "Lieferung nach Portugal. 23 % MwSt. fallen an.",
+      it: "Consegna in Portogallo. Si applica l'IVA del 23%.",
     },
     vatValid: {
-      en: "✓ Valid EU VAT Number - Tax Free",
-      pt: "✓ Número VAT da UE Válido - Isento de Impostos",
-      fr: "✓ Numéro de TVA UE valide - Exonéré de taxes",
-      es: "✓ Número de IVA de la UE válido - Libre de impuestos",
-      he: "✓ מספר מע\"מ אירופאי תקין - פטור ממס",
-      de: "✓ Gültige EU-MwSt.-Nummer - Steuerfrei",
-      it: "✓ Numero IVA UE valido - Esente da tasse",
+      en: "✓ Valid EU VAT number. Intra-community exemption applied (0%).",
+      pt: "✓ Número VAT da UE válido. Isenção intracomunitária aplicada (0%).",
+      fr: "✓ Numéro de TVA UE valide. Exonération intracommunautaire appliquée (0 %).",
+      es: "✓ Número de IVA de la UE válido. Exención intracomunitaria aplicada (0%).",
+      he: "✓ מספר מע\"מ אירופאי תקין. הוחל פטור תוך-קהילתי (0%).",
+      de: "✓ Gültige EU-USt-IdNr. Innergemeinschaftliche Befreiung angewendet (0 %).",
+      it: "✓ Partita IVA UE valida. Applicata l'esenzione intracomunitaria (0%).",
     },
     vatInvalid: {
-      en: "✗ Invalid VAT Number - 23% Tax Applies",
-      pt: "✗ Número VAT Inválido - Aplica-se 23% de Imposto",
-      fr: "✗ Numéro de TVA invalide - 23% de taxe s'applique",
-      es: "✗ Número de IVA inválido - Se aplica 23% de impuesto",
-      he: "✗ מספר מע\"מ לא תקין - 23% מס",
-      de: "✗ Ungültige MwSt.-Nummer - 23% Steuer fällig",
-      it: "✗ Numero IVA non valido - Si applica il 23% di tasse",
+      en: "✗ VAT number was not accepted. Destination VAT applies.",
+      pt: "✗ Número VAT não aceite. Aplica-se o IVA do país de destino.",
+      fr: "✗ Numéro de TVA non accepté. La TVA du pays de destination s'applique.",
+      es: "✗ Número de IVA no aceptado. Se aplica el IVA del país de destino.",
+      he: "✗ מספר המע\"מ לא התקבל. חל מע\"מ מדינת היעד.",
+      de: "✗ USt-IdNr. nicht akzeptiert. Es gilt die MwSt. des Bestimmungslandes.",
+      it: "✗ Partita IVA non accettata. Si applica l'IVA del paese di destinazione.",
     },
     vatError: {
-      en: "Error checking VAT number",
-      pt: "Erro ao verificar número VAT",
-      fr: "Erreur lors de la vérification du numéro de TVA",
-      es: "Error al verificar el número de IVA",
-      he: "שגיאה בבדיקת מספר מע\"מ",
-      de: "Fehler bei der MwSt.-Nummernprüfung",
-      it: "Errore durante la verifica del numero IVA",
+      en: "VAT number could not be verified. No exemption was applied.",
+      pt: "Não foi possível verificar o número VAT. Não foi aplicada isenção.",
+      fr: "Le numéro de TVA n'a pas pu être vérifié. Aucune exonération n'a été appliquée.",
+      es: "No se pudo verificar el número de IVA. No se aplicó exención.",
+      he: "לא ניתן היה לאמת את מספר המע\"מ. לא הוחל פטור.",
+      de: "Die USt-IdNr. konnte nicht geprüft werden. Es wurde keine Befreiung gewährt.",
+      it: "Impossibile verificare la partita IVA. Nessuna esenzione applicata.",
+    },
+    countryRequired: {
+      en: "Country is required",
+      pt: "O país é obrigatório",
+      fr: "Le pays est obligatoire",
+      es: "El país es obligatorio",
+      he: "יש לבחור מדינה",
+      de: "Land ist erforderlich",
+      it: "Il paese è obbligatorio",
     },
     vatShort: {
       en: "Enter VAT number starting with country code (e.g. DE123456789)",
@@ -522,65 +537,62 @@ export default function CheckoutPage({
   // Discount state
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [couponError, setCouponError] = useState("");
-  let shipping = 0;
-  if (formData.state === "Spain") {
-    shipping = calculateTotalByFields(products, "spain");
-  } else if (formData.state === "Portugal") {
-    shipping = calculateTotalByFields(products, "portugal");
-  } else if (formData.state === "France") {
-    shipping = calculateTotalByFields(products, "france");
-  } else if (europeanCountries.includes(formData.state)) {
-    shipping = calculateTotalByFields(products, "europe");
-  } else if (asianCountries.includes(formData.state)) {
-    shipping = calculateTotalByFields(products, "asia");
-  } else {
-    shipping = calculateTotalByFields(products, "world");
-  }
 
-  // VAT validation state
+  // VAT validation state. The server decides the rate; this only asks it to check a number.
   const [vat, setVat] = useState("");
-  const [vatResult, setVatResult] = useState(null);
-  const [vatLoading, setVatLoading] = useState(false);
+  const [vatRequest, setVatRequest] = useState("");
+  const [vatNonce, setVatNonce] = useState(0);
+  const [quote, setQuote] = useState(null);
+  const [quoteLoading, setQuoteLoading] = useState(false);
   const [errors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const router = useRouter();
 
-  // Calculate discount amount
-  const discountAmount = appliedCoupon ? appliedCoupon.value : 0;
+  useEffect(() => {
+    let cancelled = false;
 
-  // Calculate subtotal after discount
-  const subtotalAfterDiscount = Math.max(0, subtotal - discountAmount);
+    async function loadQuote() {
+      setQuoteLoading(true);
+      const res = await previewCheckoutVat({
+        trackingId,
+        state: formData.state,
+        couponCode: appliedCoupon?.code || "",
+        vatNumber: vatRequest,
+      });
+      if (!cancelled) {
+        setQuote(res?.success ? res : null);
+        setQuoteLoading(false);
+      }
+    }
 
-  // Portugal always pays VAT — no reverse-charge exemption for PT VAT numbers
-  const isPtVat = vat.slice(0, 2).toUpperCase() === "PT";
-  const isVatExempt = vatResult?.valid && !isPtVat;
+    loadQuote();
+    return () => {
+      cancelled = true;
+    };
+  }, [trackingId, formData.state, appliedCoupon?.code, vatRequest, vatNonce]);
 
-  // Calculate tax and totals
-  // Only Portuguese customers pay 23% VAT; all other countries are 0% (export / reverse charge)
-  const isPortugueseCustomer = formData.state === "Portugal";
-  const taxRate = (isPortugueseCustomer && !isVatExempt) ? 0.23 : 0;
-  const taxAmount = subtotalAfterDiscount * taxRate;
-  const grandTotal = subtotalAfterDiscount + shipping + taxAmount;
-
-  const handleVatCheck = async () => {
-    if (vat.length < 3) {
+  const handleVatCheck = () => {
+    if (vat.trim().length < 3) {
       alert(getText("vatShort"));
       return;
     }
-    setVatLoading(true);
-    setVatResult(null);
-    const countryCode = vat.slice(0, 2).toUpperCase();
-    const vatNumber = vat.slice(2).replace(/\s+/g, "");
-    try {
-      const res = await euUkVatCheck(countryCode, vatNumber);
-      setVatResult(res);
-    } catch (error) {
-      setVatResult({ valid: false, error: getText("vatError") });
-    } finally {
-      setVatLoading(false);
-    }
+    setVatRequest(vat.trim());
+    setVatNonce((current) => current + 1);
   };
+
+  const vatQuote = quote?.vat;
+  const vatStatus = !vatRequest || !vatQuote
+    ? null
+    : vatQuote.vies?.unavailable
+    ? { tone: "bad", text: getText("vatError") }
+    : vatQuote.scheme === "intra_community_exempt"
+    ? { tone: "good", text: getText("vatValid") }
+    : vatQuote.scheme === "domestic"
+    ? { tone: "warn", text: getText("vatDestinationPt") }
+    : vatQuote.exemptionReason === "portuguese_vat"
+    ? { tone: "warn", text: getText("vatValidPt") }
+    : { tone: "bad", text: getText("vatInvalid") };
 
   const applyCoupon = () => {
     setCouponError("");
@@ -628,6 +640,7 @@ export default function CheckoutPage({
     if (!formData.city.trim()) newErrors.city = getText("cityRequired");
     if (!formData.zip.trim()) newErrors.zip = getText("zipRequired");
     if (!formData.phone.trim()) newErrors.phone = getText("phoneRequired");
+    if (!formData.state.trim()) newErrors.state = getText("countryRequired");
     if (!formData.agreeTerms)
       newErrors.agreeTerms = getText("agreeTermsRequired");
     setErrors(newErrors);
@@ -665,8 +678,7 @@ export default function CheckoutPage({
     try {
     const payload = {
       ...formData,
-      vatValid: isVatExempt,
-      vatNumber: vat,
+      vatNumber: vatRequest,
       appliedCoupon: appliedCoupon ? appliedCoupon.code : null,
       cartItems: products.map((product) => ({
         id: product.id,
@@ -676,15 +688,6 @@ export default function CheckoutPage({
         displayPrice: convertPrice(product.price?.eur, currency, rates),
         image: product.image,
       })),
-      totals: {
-        subtotal: parseFloat((subtotal / (currency === "euro" ? 1 : currency === "pound" ? rates.gbp : rates.usd)).toFixed(2)), // store in EUR
-        discount: parseFloat((discountAmount / (currency === "euro" ? 1 : currency === "pound" ? rates.gbp : rates.usd)).toFixed(2)),
-        shipping: parseFloat((shipping / (currency === "euro" ? 1 : currency === "pound" ? rates.gbp : rates.usd)).toFixed(2)),
-        tax: parseFloat((taxAmount / (currency === "euro" ? 1 : currency === "pound" ? rates.gbp : rates.usd)).toFixed(2)),
-        grandTotal: parseFloat((grandTotal / (currency === "euro" ? 1 : currency === "pound" ? rates.gbp : rates.usd)).toFixed(2)),
-        currency: "euro", // always charge EUR via Stripe
-        displayCurrency: currency, // keep for reference
-      },
     };
     const res = await placeOrder(payload);
     if (res.success == true) {
@@ -903,32 +906,35 @@ export default function CheckoutPage({
                   type="text"
                   placeholder={getText("vatPlaceholder")}
                   value={vat}
-                  onChange={(e) => setVat(e.target.value)}
+                  onChange={(e) => {
+                    setVat(e.target.value);
+                    setVatRequest("");
+                  }}
                   className="w-full px-4 py-2 border rounded-lg"
                 />
                 <button
                   type="button"
                   onClick={handleVatCheck}
-                  disabled={vatLoading}
+                  disabled={quoteLoading}
                   className={`py-2 px-4 rounded-lg text-white ${
-                    vatLoading
+                    quoteLoading
                       ? "bg-gray-400"
                       : "bg-[#0eadef] hover:bg-[#0091cf]"
                   }`}
                 >
-                  {vatLoading ? getText("validating") : getText("validateVat")}
+                  {quoteLoading && vatRequest ? getText("validating") : getText("validateVat")}
                 </button>
-                {vatResult && (
+                {vatStatus && (
                   <div
                     className={`p-3 rounded-lg text-center ${
-                      vatResult.valid
-                        ? isPtVat ? "bg-yellow-100 text-yellow-800" : "bg-green-100 text-green-800"
+                      vatStatus.tone === "good"
+                        ? "bg-green-100 text-green-800"
+                        : vatStatus.tone === "warn"
+                        ? "bg-yellow-100 text-yellow-800"
                         : "bg-red-100 text-red-800"
                     }`}
                   >
-                    {vatResult.valid
-                      ? isPtVat ? getText("vatValidPt") : getText("vatValid")
-                      : vatResult.error || getText("vatInvalid")}
+                    {vatStatus.text}
                   </div>
                 )}
               </div>
@@ -1047,45 +1053,52 @@ export default function CheckoutPage({
               {getText("billingSummary")}
             </h2>
             {(() => {
-              const format = (amount) => {
-                const symbol =
-                  currency === "euro"
-                    ? "€"
-                    : currency === "pound"
-                    ? "£" // ✅ GBP
-                    : "$";
-                return `${symbol}${Number(amount).toFixed(2)}`;
-              };
+              const symbol =
+                currency === "euro" ? "€" : currency === "pound" ? "£" : "$";
+              const format = (eurAmount) =>
+                `${symbol}${Number(convertPrice(eurAmount || 0, currency, rates)).toFixed(2)}`;
+              const totals = quote?.totals;
+              if (!totals) {
+                return (
+                  <div className="flex justify-between">
+                    <span>{getText("subtotal")}</span>
+                    <span>
+                      {symbol}
+                      {Number(subtotal).toFixed(2)}
+                    </span>
+                  </div>
+                );
+              }
               return (
                 <>
                   <div className="flex justify-between">
                     <span>{getText("subtotal")}</span>
-                    <span>{format(subtotal)}</span>
+                    <span>{format(totals.subtotal)}</span>
                   </div>
-                  {appliedCoupon && (
+                  {Number(totals.discount) > 0 && (
                     <div className="flex justify-between text-green-600">
                       <span>
-                        {getText("discount")} ({appliedCoupon.code})
+                        {getText("discount")}
+                        {appliedCoupon ? ` (${appliedCoupon.code})` : ""}
                       </span>
-                      <span>-{format(discountAmount)}</span>
+                      <span>-{format(totals.discount)}</span>
                     </div>
                   )}
                   <div className="flex justify-between">
                     <span>{getText("shipping")}</span>
-                    <span>{format(shipping)}</span>
+                    <span>{format(totals.shipping)}</span>
                   </div>
-                  {taxAmount > 0 && (
-                    <div className="flex justify-between">
-                      <span>
-                        {getText("tax")} (23% IVA)
-                      </span>
-                      <span>{format(taxAmount)}</span>
-                    </div>
-                  )}
+                  <div className="flex justify-between">
+                    <span>
+                      {getText("tax")}
+                      {vatQuote ? ` (${vatQuote.ratePercent}%)` : ""}
+                    </span>
+                    <span>{format(totals.tax)}</span>
+                  </div>
                   <hr className="my-2" />
                   <div className="flex justify-between font-semibold text-lg">
                     <span>{getText("grandTotal")}</span>
-                    <span>{format(grandTotal)}</span>
+                    <span>{format(totals.grandTotal)}</span>
                   </div>
                 </>
               );
@@ -1127,9 +1140,9 @@ export default function CheckoutPage({
             </div>
             <button
               type="submit"
-              disabled={isSubmitting || !formData.agreeTerms}
+              disabled={isSubmitting || !formData.agreeTerms || quoteLoading}
               className={`w-full py-4 px-6 text-lg font-medium rounded-none transition-colors ${
-                isSubmitting || !formData.agreeTerms
+                isSubmitting || !formData.agreeTerms || quoteLoading
                   ? "bg-gray-300 cursor-not-allowed"
                   : "bg-[#0eadef] text-white hover:bg-[#00aef9]"
               }`}

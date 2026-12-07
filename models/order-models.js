@@ -105,6 +105,32 @@ const orderSchema = new Schema(
       type: String,
       required: true,
     },
+    vat: {
+      scheme: { type: String },
+      rate: { type: Number },
+      ratePercent: { type: Number },
+      destinationCountryCode: { type: String },
+      destinationCountryName: { type: String },
+      customerType: { type: String },
+      exemptionReason: { type: String },
+      goodsNet: { type: Number },
+      discount: { type: Number },
+      shippingNet: { type: Number },
+      taxableBase: { type: Number },
+      taxAmount: { type: Number },
+      grandTotal: { type: Number },
+      vies: {
+        checkedAt: { type: String },
+        requestedNumber: { type: String },
+        countryCode: { type: String },
+        valid: { type: Boolean },
+        unavailable: { type: Boolean },
+        name: { type: String },
+        address: { type: String },
+        requestDate: { type: String },
+        decision: { type: String },
+      },
+    },
 
     cartItems: [
       {

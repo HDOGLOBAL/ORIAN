@@ -22,7 +22,7 @@ export default async function PaymentPage() {
   const order = await getOrderByTrackingId(trackingId);
   if (!order) redirect("/shop");
 
-  const { totals, email, firstName, lastName, vatValid, vatNumber } = order;
+  const { totals, email, firstName, lastName, vatValid, vatNumber, vat } = order;
   const currency = totals.currency === "euro" ? "eur" : "usd";
 
   // Use the actual request host so domain (.eu / .uk / localhost) is preserved
@@ -66,7 +66,9 @@ export default async function PaymentPage() {
       price_data: {
         currency,
         product_data: {
-          name: `VAT${vatValid ? " (B2B - Reverse Charge)" : ""}`,
+          name: vat?.ratePercent
+            ? `VAT ${vat.ratePercent}%`
+            : "VAT",
         },
         unit_amount: toAmount(totals.tax),
       },

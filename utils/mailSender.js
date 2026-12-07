@@ -29,6 +29,18 @@ const buildOrderRows = (cartItems = []) =>
     )
     .join("");
 
+const buildVatLines = (order) => {
+  const vat = order?.vat;
+  if (!vat) return "";
+  const rate =
+    vat.ratePercent === 0 || vat.ratePercent
+      ? `${vat.ratePercent}%`
+      : "";
+  return `
+      <p style="margin: 0 0 4px;"><strong>VAT rate:</strong> ${escapeHtml(rate)}</p>
+      <p style="margin: 0 0 4px;"><strong>VAT treatment:</strong> ${escapeHtml(vat.exemptionReason || vat.scheme || "")}</p>`;
+};
+
 const buildOrderSummaryHtml = (order) => {
   const totals = order?.totals || {};
   const cartItems = order?.cartItems || [];
@@ -58,6 +70,7 @@ const buildOrderSummaryHtml = (order) => {
       <p style="margin: 0 0 4px;"><strong>Discount:</strong> €${Number(totals.discount || 0).toFixed(2)}</p>
       <p style="margin: 0 0 4px;"><strong>Shipping:</strong> €${Number(totals.shipping || 0).toFixed(2)}</p>
       <p style="margin: 0 0 4px;"><strong>Tax:</strong> €${Number(totals.tax || 0).toFixed(2)}</p>
+      ${buildVatLines(order)}
       <p style="margin: 0 0 8px;"><strong>Grand total:</strong> €${Number(totals.grandTotal || 0).toFixed(2)}</p>
       <p style="margin: 0;">Please review the order in the admin dashboard.</p>
     </div>`;
@@ -89,6 +102,7 @@ const buildCustomerConfirmationHtml = (order) => {
       <p style="margin: 0 0 4px;"><strong>Discount:</strong> €${Number(totals.discount || 0).toFixed(2)}</p>
       <p style="margin: 0 0 4px;"><strong>Shipping:</strong> €${Number(totals.shipping || 0).toFixed(2)}</p>
       <p style="margin: 0 0 4px;"><strong>Tax:</strong> €${Number(totals.tax || 0).toFixed(2)}</p>
+      ${buildVatLines(order)}
       <p style="margin: 0 0 8px;"><strong>Grand total:</strong> €${Number(totals.grandTotal || 0).toFixed(2)}</p>
       <p style="margin: 0;">We will contact you if we need any additional information.</p>
     </div>`;

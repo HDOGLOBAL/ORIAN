@@ -471,6 +471,55 @@ export default function OrderDetails() {
                     {order.vatValid ? "Yes" : "No"}
                   </span>
                 </div>
+                {order.vat && (
+                  <>
+                    <div className="flex justify-between gap-4">
+                      <span className="font-medium">VAT treatment:</span>
+                      <span className="text-right">{order.vat.scheme || "-"}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="font-medium">VAT rate:</span>
+                      <span>
+                        {order.vat.ratePercent === 0 || order.vat.ratePercent
+                          ? `${order.vat.ratePercent}%`
+                          : "-"}
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="font-medium">Taxable base:</span>
+                      <span>
+                        {order.totals.currency}{" "}
+                        {Number(order.vat.taxableBase || 0).toFixed(2)}
+                      </span>
+                    </div>
+                    <div className="flex justify-between gap-4">
+                      <span className="font-medium">VAT reason:</span>
+                      <span className="text-right">{order.vat.exemptionReason || "-"}</span>
+                    </div>
+                    {order.vat.vies?.requestedNumber && (
+                      <>
+                        <div className="flex justify-between">
+                          <span className="font-medium">VIES checked:</span>
+                          <span>{order.vat.vies.checkedAt || "-"}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="font-medium">VIES result:</span>
+                          <span>
+                            {order.vat.vies.unavailable
+                              ? "Unavailable"
+                              : order.vat.vies.valid
+                              ? "Valid"
+                              : "Not valid"}
+                          </span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="font-medium">VIES decision:</span>
+                          <span>{order.vat.vies.decision || "-"}</span>
+                        </div>
+                      </>
+                    )}
+                  </>
+                )}
               </div>
               <div className="border-t border-gray-200 mt-3 pt-3 space-y-1.5 text-sm">
                 <div className="flex justify-between gap-4">

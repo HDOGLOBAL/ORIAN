@@ -24,6 +24,8 @@ import { categoryModel } from "@/models/category-models";
 import { subcategoryModel } from "@/models/sub-cat-models";
 import { europeanCountries } from "@/database/europe";
 import { asianCountries } from "@/database/asianCountry";
+import { normalizeViesCountryCode } from "@/database/euVatRates";
+import { calculateVat } from "@/lib/calculateVat";
 import sanitizeHtml from "sanitize-html";
 import Stripe from "stripe";
 const { userModel } = require("@/models/users-model");
@@ -1728,6 +1730,129 @@ export const getNextOrderNumber = async () => {
   }
 };
 
+function shippingAmountForState(state, orderedProducts) {
+  const shippingFieldFor = (field) =>
+    orderedProducts.reduce((total, product) => total + (Number(product[field]) || 0), 0);
+
+  let shipping = 0;
+  if (state === "Spain") {
+    shipping = shippingFieldFor("shippingSp");
+  } else if (state === "Portugal") {
+    shipping = shippingFieldFor("shippingPt");
+  } else if (state === "France") {
+    shipping = shippingFieldFor("shippingFr");
+  } else if (europeanCountries.includes(state)) {
+    shipping = shippingFieldFor("shippingEu");
+  } else if (asianCountries.includes(state)) {
+    shipping = shippingFieldFor("shippingAsia");
+  } else {
+    shipping = shippingFieldFor("shippingWorld");
+  }
+
+  return Number(shipping.toFixed(2));
+}
+
+async function resolveVies(vatNumber) {
+  const raw = String(vatNumber || "").replace(/\s+/g, "");
+  if (raw.length < 3) return null;
+
+  const result = await euUkVatCheck(raw.slice(0, 2), raw.slice(2));
+  const unavailable = result?.unavailable === true || result?.error === "VAT_CHECK_FAILED";
+
+  return {
+    checkedAt: result?.checkedAt || new Date().toISOString(),
+    requestedNumber: result?.requestedNumber || raw,
+    countryCode: result?.countryCode || normalizeViesCountryCode(raw.slice(0, 2)),
+    valid: result?.valid === true,
+    unavailable,
+    name: result?.name || null,
+    address: result?.address || null,
+    requestDate: result?.requestDate || null,
+  };
+}
+
+export async function previewCheckoutVat({
+  trackingId,
+  state = "",
+  couponCode = "",
+  vatNumber = "",
+} = {}) {
+  try {
+    await dbConnect();
+
+    const cart = await cartModel
+      .findOne({ trackingId, isOrdered: false })
+      .lean();
+
+    if (!cart || !Array.isArray(cart.items) || cart.items.length === 0) {
+      return { success: false, error: "Cart is empty" };
+    }
+
+    const productIds = cart.items.map((item) => item.productId);
+    const orderedProducts = await productModel
+      .find({ _id: { $in: productIds } })
+      .select(
+        "_id sku name price discountCodes shippingEu shippingAsia shippingPt shippingFr shippingSp shippingWorld"
+      )
+      .lean();
+    const productsById = {};
+    for (const product of orderedProducts) {
+      productsById[product._id.toString()] = product;
+    }
+
+    let subtotal = 0;
+    for (const item of cart.items) {
+      const product = productsById[item.productId?.toString?.() || ""];
+      if (!product) continue;
+      const qty = Math.max(1, Math.floor(Number(item.quantity) || 1));
+      subtotal += qty * Number(product.price?.eur || 0);
+    }
+    subtotal = Number(subtotal.toFixed(2));
+
+    const couponInput = String(couponCode || "").trim().toLowerCase();
+    let discount = 0;
+    if (couponInput) {
+      for (const product of orderedProducts) {
+        const codes = Array.isArray(product.discountCodes) ? product.discountCodes : [];
+        const found = codes.find(
+          (code) =>
+            code.isActive && String(code.code || "").toLowerCase() === couponInput
+        );
+        if (found) {
+          discount = Number(found.value || 0);
+          break;
+        }
+      }
+    }
+
+    const shipping = shippingAmountForState(state, orderedProducts);
+    const vies = await resolveVies(vatNumber);
+    const vat = calculateVat({
+      destinationName: state,
+      goodsNet: subtotal,
+      discount,
+      shipping,
+      vies,
+    });
+
+    return {
+      success: true,
+      vat,
+      totals: {
+        subtotal,
+        discount,
+        shipping,
+        tax: vat.taxAmount,
+        grandTotal: vat.grandTotal,
+        currency: "euro",
+      },
+    };
+  } catch (error) {
+    console.error("VAT preview failed:", error);
+    return { success: false, error: "VAT preview failed" };
+  }
+}
+
 export const placeOrder = async (formData) => {
   try {
     await dbConnect();
@@ -1805,39 +1930,22 @@ export const placeOrder = async (formData) => {
       }
     }
 
-    // Shipping - same rules as the checkout form (per product, not per qty)
     const state = formData.state || "";
-    const shippingFieldFor = (field) =>
-      orderedProducts.reduce(
-        (total, p) => total + (Number(p[field]) || 0),
-        0
-      );
-    let shipping = 0;
-    if (state === "Spain") {
-      shipping = shippingFieldFor("shippingSp");
-    } else if (state === "Portugal") {
-      shipping = shippingFieldFor("shippingPt");
-    } else if (state === "France") {
-      shipping = shippingFieldFor("shippingFr");
-    } else if (europeanCountries.includes(state)) {
-      shipping = shippingFieldFor("shippingEu");
-    } else if (asianCountries.includes(state)) {
-      shipping = shippingFieldFor("shippingAsia");
-    } else {
-      shipping = shippingFieldFor("shippingWorld");
+    const shipping = shippingAmountForState(state, orderedProducts);
+    const vies = await resolveVies(formData.vatNumber);
+    const vat = calculateVat({
+      destinationName: state,
+      goodsNet: subtotal,
+      discount,
+      shipping,
+      vies,
+    });
+
+    if (vat.scheme === "incomplete") {
+      return { success: false, error: "Country is required." };
     }
-    shipping = Number(shipping.toFixed(2));
 
-    // VAT - only Portuguese customers pay 23% (unless a valid EU VAT number)
-    const isPortugueseCustomer = state === "Portugal";
-    const isVatExempt = formData.vatValid === true;
-    const taxRate = isPortugueseCustomer && !isVatExempt ? 0.23 : 0;
-    const subtotalAfterDiscount = Math.max(0, subtotal - discount);
-    const taxAmount = Number((subtotalAfterDiscount * taxRate).toFixed(2));
-
-    const grandTotal = Number(
-      (subtotalAfterDiscount + shipping + taxAmount).toFixed(2)
-    );
+    const grandTotal = vat.grandTotal;
 
     const order = {
       firstName: formData.firstName,
@@ -1855,14 +1963,30 @@ export const placeOrder = async (formData) => {
       orderComment: formData.orderComment || "",
       agreeTerms: true, // Should be true if form submitted
       trackingId: formData.trackingId,
-      vatValid: isVatExempt,
-      vatNumber: formData.vatNumber || 0,
+      vatValid: vat.scheme === "intra_community_exempt",
+      vatNumber: String(formData.vatNumber || "").trim() || "0",
+      vat: {
+        scheme: vat.scheme,
+        rate: vat.rate,
+        ratePercent: vat.ratePercent,
+        destinationCountryCode: vat.destinationCountryCode,
+        destinationCountryName: vat.destinationCountryName,
+        customerType: vat.customerType,
+        exemptionReason: vat.exemptionReason,
+        goodsNet: vat.goodsNet,
+        discount: vat.discount,
+        shippingNet: vat.shippingNet,
+        taxableBase: vat.taxableBase,
+        taxAmount: vat.taxAmount,
+        grandTotal: vat.grandTotal,
+        vies: vat.vies,
+      },
       cartItems: orderItems,
       totals: {
         subtotal: subtotal.toString(),
         discount,
         shipping,
-        tax: taxAmount,
+        tax: vat.taxAmount,
         grandTotal,
         currency: "euro", // always charge EUR via Stripe
       },
@@ -2039,7 +2163,7 @@ export const getOrderByTrackingId = async (trackingId) => {
   try {
     await dbConnect();
     const order = await OrderModel.findOne({ trackingId, paid: false })
-      .select("email firstName lastName vatValid vatNumber totals")
+      .select("email firstName lastName vatValid vatNumber vat totals")
       .lean();
     return order || null;
   } catch (error) {
@@ -2136,8 +2260,9 @@ export async function euUkVatCheck(countryCode, vatNumber) {
       throw new Error("Both countryCode and vatNumber are required");
     }
 
-    const cleanedCountryCode = countryCode.trim().toUpperCase();
+    const cleanedCountryCode = normalizeViesCountryCode(countryCode);
     const cleanedVatNumber = vatNumber.trim().replace(/\s+/g, "");
+    const checkedAt = new Date().toISOString();
 
     if (
       cleanedCountryCode.length !== 2 ||
@@ -2165,20 +2290,29 @@ export async function euUkVatCheck(countryCode, vatNumber) {
     const result = await response.json();
 
     return {
-      valid: result.isValid,
+      valid: result.isValid === true,
+      unavailable: false,
       name: result.name || null,
       address: result.address || null,
-      countryCode: result.countryCode,
-      vatNumber: result.vatNumber,
-      requestDate: result.requestDate,
-      ...(process.env.NODE_ENV === "development" && { raw: result }),
+      countryCode: result.countryCode || cleanedCountryCode,
+      vatNumber: result.vatNumber || cleanedVatNumber,
+      requestedNumber: `${cleanedCountryCode}${cleanedVatNumber}`,
+      requestDate: result.requestDate || null,
+      checkedAt,
     };
   } catch (error) {
     console.error("VAT validation error:", error);
+    const cleanedCountryCode = normalizeViesCountryCode(countryCode);
+    const cleanedVatNumber = String(vatNumber || "").trim().replace(/\s+/g, "");
     return {
+      valid: false,
+      unavailable: true,
       error: "VAT_CHECK_FAILED",
       message: error.message,
-      ...(process.env.NODE_ENV === "development" && { details: error.stack }),
+      countryCode: cleanedCountryCode,
+      vatNumber: cleanedVatNumber,
+      requestedNumber: `${cleanedCountryCode}${cleanedVatNumber}`,
+      checkedAt: new Date().toISOString(),
     };
   }
 }
