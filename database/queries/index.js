@@ -898,6 +898,7 @@ export async function getProducts(filters = {}) {
     if (hasSearch) {
       query.$or = [
         { name: { $regex: escapeRegex(search), $options: "i" } },
+        { sku: { $regex: escapeRegex(search), $options: "i" } },
         { description: { $regex: escapeRegex(search), $options: "i" } },
         { namePt: { $regex: escapeRegex(search), $options: "i" } },
         { nameFr: { $regex: escapeRegex(search), $options: "i" } },
