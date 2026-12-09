@@ -26,7 +26,6 @@ import { europeanCountries } from "@/database/europe";
 import { asianCountries } from "@/database/asianCountry";
 import { normalizeViesCountryCode, parseEuVatInput } from "@/database/euVatRates";
 import { calculateVat, roundMoney } from "@/lib/calculateVat";
-import { slugify } from "@/utils/slugify";
 import { productPublicSlug } from "@/utils/slugify-seo";
 import sanitizeHtml from "sanitize-html";
 import Stripe from "stripe";
