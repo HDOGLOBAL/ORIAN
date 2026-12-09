@@ -2,8 +2,10 @@ import CountrySelectorWrapper from "@/components/clients/CountrySelectorWrapper"
 import ProductPage from "@/components/clients/ProductCartC";
 import RelatedProduct from "@/components/detailProduct/RelatedProduct";
 import ProductSchema from "@/components/seo/ProductSchema";
-import { getProductById } from "@/database/queries";
+import { getProductByPublicKey } from "@/database/queries";
+import { productPublicSlug } from "@/utils/slugify-seo";
 import { getCurrency } from "@/utils/getCookieServer";
+import { notFound, permanentRedirect } from "next/navigation";
 import { SupportStatusProvider } from "@/providers/SupportStatusProvider";
 import {
   getLocalizedProductSeo,
@@ -19,7 +21,7 @@ export async function generateMetadata(props) {
   const lang = await getRequestLanguage();
   const host = await getRequestHost();
   const domain = getDomainFromHost(host);
-  const product = await getProductById(id);
+  const product = await getProductByPublicKey(id);
 
   return getLocalizedProductSeo(product, lang, domain);
 }
@@ -29,12 +31,25 @@ export default async function page(props) {
   const { id } = params;
 
   const [product, currency, lang, rates, host] = await Promise.all([
-    getProductById(id),
+    getProductByPublicKey(id),
     getCurrency(),
     getRequestLanguage(),
     getExchangeRates(),
     getRequestHost(),
   ]);
+
+  if (!product) notFound();
+
+  const canonical = productPublicSlug(product);
+  let requested = id;
+  try {
+    requested = decodeURIComponent(id);
+  } catch {
+    requested = id;
+  }
+  if (requested.toLowerCase() !== canonical) {
+    permanentRedirect(`/shop/${canonical}`);
+  }
 
   const domain = getDomainFromHost(host);
 

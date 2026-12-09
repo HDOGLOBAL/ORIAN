@@ -1,6 +1,7 @@
 import Breadcrumb from "@/components/shop/Breadcrumb";
 import ProductCard from "@/components/shop/ProductCard";
 import { getProductByCategory, getCategories } from "@/database/queries";
+import { productPublicSlug } from "@/utils/slugify-seo";
 import { getCurrency } from "@/utils/getCookieServer";
 import {
   getRequestLanguage,
@@ -94,7 +95,7 @@ export default async function page(props) {
     itemListElement: (products || []).slice(0, 20).map((p, i) => ({
       "@type": "ListItem",
       position: i + 1,
-      url: `${domain}/shop/${p.id || p._id}`,
+      url: `${domain}/shop/${productPublicSlug(p)}`,
       name: p.name,
     })),
   };

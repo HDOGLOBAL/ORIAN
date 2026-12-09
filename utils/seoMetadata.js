@@ -1,4 +1,5 @@
 import { headers } from "next/headers";
+import { productPublicSlug } from "@/utils/slugify-seo";
 
 const DEFAULT_LANG = "en";
 const LOGO = "https://www.hdotrade.pt/client/logo.png";
@@ -306,8 +307,7 @@ export function getLocalizedProductSeo(product, lang = DEFAULT_LANG, currentDoma
   const rawDesc = descriptionMap[lang] || descriptionMap.en || "";
   const description = stripHtml(rawDesc) || `${title} - HDO Trade spare part`;
   const image = product?.image;
-  const productId = product?.id || product?._id?.toString();
-  const path = `/shop/${productId}`;
+  const path = `/shop/${productPublicSlug(product)}`;
   const canonical = `${currentDomain}${path}`;
 
   return {

@@ -1,3 +1,5 @@
+import { productPublicSlug } from "@/utils/slugify-seo";
+
 // JSON-LD structured data for product pages
 // Google uses this to show price, stock, rating in search results
 // Includes BreadcrumbList for rich snippets and dynamic domain for canonical correctness
@@ -42,7 +44,7 @@ export default function ProductSchema({ product, currency, lang = "en", domain =
     .trim();
 
   const productId = product.id || product._id?.toString();
-  const productUrl = `${domain}/shop/${productId}`;
+  const productUrl = `${domain}/shop/${productPublicSlug(product)}`;
 
   const productSchema = {
     "@context": "https://schema.org",

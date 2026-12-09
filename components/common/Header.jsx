@@ -15,6 +15,7 @@ import { useDomain } from "@/providers/useDomain";
 import { getUiLanguage } from "@/utils/uiLanguage";
 import logo from "@/public/client/logo.png";
 import LanguageSwitcher from "./LnagSwither";
+import { productPublicPath } from "@/utils/slugify-seo";
 
 function SuggestionList({ suggestions, onPick }) {
   if (!suggestions.length) return null;
@@ -24,7 +25,7 @@ function SuggestionList({ suggestions, onPick }) {
       {suggestions.map((product) => (
         <li key={product.id}>
           <Link
-            href={`/shop/${product.id}`}
+            href={productPublicPath(product)}
             onClick={onPick}
             className="block px-4 py-2 hover:bg-gray-50"
           >

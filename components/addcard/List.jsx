@@ -11,6 +11,7 @@ import placeholder from "@/public/client/banner/placeholder.png";
 import useCurrency from "@/providers/useCurrency";
 import { useDomain } from "@/providers/useDomain";
 import { getUiLanguage } from "@/utils/uiLanguage";
+import { productPublicPath } from "@/utils/slugify-seo";
 
 export default function List({ product, user, trackingId, currency: currencyProp, rates = { usd: 1.08, gbp: 0.86 } }) {
   const [quantity, setQuantity] = useState(product?.cartQuantity || 1);
@@ -176,7 +177,7 @@ export default function List({ product, user, trackingId, currency: currencyProp
           }`}
           dir={lang === "he" ? "rtl" : "ltr"}
         >
-          <Link href={`/shop/${product.id}`}>{productName}</Link>
+          <Link href={productPublicPath(product)}>{productName}</Link>
         </h2>
         <p className="text-gray-500 text-sm mt-1">
           {getText("availability")}

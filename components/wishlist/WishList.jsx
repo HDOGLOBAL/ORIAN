@@ -3,6 +3,7 @@ import Link from "next/link";
 import RemoveFromWish from "./RemoveFromWish";
 import AddCard from "../shop/AddCard";
 import { getLang } from "@/languages/dynamicLangSwitch";
+import { productPublicPath } from "@/utils/slugify-seo";
 
 export default async function WishList({ list, langCode, userId }) {
   const lan = await getLang(langCode);
@@ -20,7 +21,7 @@ export default async function WishList({ list, langCode, userId }) {
         </div>
         <div className="w-1/3">
           <h2 className="text-gray-800 text-xl font-medium uppercase">
-            <Link href={`/${langCode}/shop/${list?.id}`}>{list?.name}</Link>
+            <Link href={productPublicPath(list)}>{list?.name}</Link>
           </h2>
 
           <p className="text-gray-500 text-sm">

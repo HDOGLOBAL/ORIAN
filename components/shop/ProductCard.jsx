@@ -138,6 +138,7 @@ import placeholder from "@/public/client/banner/placeholder.png";
 import { useDomain } from "@/providers/useDomain";
 import { getUiLanguage } from "@/utils/uiLanguage";
 import { convertPrice, formatPrice } from "@/utils/getExchangeRates";
+import { productPublicPath } from "@/utils/slugify-seo";
 
 export default function ProductCard({
   product,
@@ -196,7 +197,7 @@ export default function ProductCard({
         !relatedProduct ? "border-red-500 h-[486px]" : "h-[450px]"
       } relative`}
     >
-      <Link href={`/shop/${product?.id}`} className="absolute inset-0 z-[1]" />
+      <Link href={productPublicPath(product)} className="absolute inset-0 z-[1]" />
 
       {!relatedProduct && (
         <div className="absolute top-7 z-10 left-3 flex items-center">
@@ -243,7 +244,7 @@ export default function ProductCard({
           </div>
           <div className="grid grid-cols-2 gap-3 mt-4 relative z-10">
             <button className="font-bold text-sm md:text-[16px] text-red-600 border border-red-600 rounded-full py-2 md:py-3 cursor-pointer transition-all duration-300 hover:bg-red-600 hover:text-white">
-              <Link href={`/shop/${product?.id}`} className="block w-full">
+              <Link href={productPublicPath(product)} className="block w-full">
                 {getText("viewDetails")}
               </Link>
             </button>

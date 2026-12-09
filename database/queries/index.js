@@ -26,6 +26,8 @@ import { europeanCountries } from "@/database/europe";
 import { asianCountries } from "@/database/asianCountry";
 import { normalizeViesCountryCode, parseEuVatInput } from "@/database/euVatRates";
 import { calculateVat, roundMoney } from "@/lib/calculateVat";
+import { slugify } from "@/utils/slugify";
+import { productPublicSlug } from "@/utils/slugify-seo";
 import sanitizeHtml from "sanitize-html";
 import Stripe from "stripe";
 const { userModel } = require("@/models/users-model");
@@ -1069,6 +1071,7 @@ export async function getAllProducts({ lean = true, sort = null } = {}) {
     // 1. Define the projection
     const projection = {
       name: 1,
+      sku: 1,
       image: 1,
       manufacturerId: 1,
       quantity: 1,
@@ -1196,6 +1199,61 @@ export async function getProductById(productId) {
   return replaceMongoIdInObject(serializedProduct);
 }
 
+// Accepts the public product address or the old internal id.
+export async function getProductByPublicKey(param) {
+  let key = String(param || "").trim();
+  try {
+    key = decodeURIComponent(key);
+  } catch {
+    // Keep the raw value when the address is not encoded.
+  }
+  key = key.toLowerCase();
+  if (!key) return null;
+
+  if (/^[a-f0-9]{24}$/.test(key)) {
+    return getProductById(key);
+  }
+
+  const tail = key.match(/-([a-f0-9]{24})$/);
+  if (tail) {
+    return getProductById(tail[1]);
+  }
+
+  const first = key.split("-")[0];
+  if (!first) return null;
+
+  await dbConnect();
+  const candidates = await productModel
+    .find({ sku: new RegExp("^" + escapeRegex(first), "i") })
+    .select("name sku")
+    .limit(200)
+    .lean();
+
+  let exact = null;
+  let exactSkuLength = -1;
+  let prefix = null;
+  let prefixSkuLength = -1;
+
+  for (const candidate of candidates) {
+    const skuSlug = slugify(candidate.sku);
+    if (!skuSlug || !(key === skuSlug || key.startsWith(`${skuSlug}-`))) continue;
+    const canonical = productPublicSlug(candidate);
+    if (key === canonical && skuSlug.length > exactSkuLength) {
+      exact = candidate;
+      exactSkuLength = skuSlug.length;
+      continue;
+    }
+    if (skuSlug.length > prefixSkuLength) {
+      prefix = candidate;
+      prefixSkuLength = skuSlug.length;
+    }
+  }
+
+  const chosen = exact || prefix;
+  if (!chosen) return null;
+  return getProductById(chosen._id.toString());
+}
+
 export async function deleteProductById(productId) {
   try {
     await requireAdmin();
@@ -1229,7 +1287,7 @@ export async function getProductByCategory(categoryId) {
       .populate('categoryId', 'name slug')
       .populate('subcategoryId', 'name')
       .select(
-        "name image price discountPrice ratings reviewsNumber soldCount quantity isActive manufacturerId categoryId subcategoryId"
+        "name sku image price discountPrice ratings reviewsNumber soldCount quantity isActive manufacturerId categoryId subcategoryId"
       )
       .sort({ createdAt: -1 }) // Sort by newest first
       .lean();

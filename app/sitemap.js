@@ -1,4 +1,5 @@
 import { getAllProducts, getCategories } from "@/database/queries";
+import { productPublicSlug } from "@/utils/slugify-seo";
 
 // All domains with their hreflang language codes
 const domainLangMap = [
@@ -101,8 +102,7 @@ export default async function sitemap() {
     if (Array.isArray(products)) {
       for (const product of products) {
         if (!product?.id && !product?._id) continue;
-        const id = product.id || product._id.toString();
-        const path = `/shop/${id}`;
+        const path = `/shop/${productPublicSlug(product)}`;
         entries.push({
           url: `https://www.hdotrade.pt${path}`,
           lastModified: product.updatedAt || now,
