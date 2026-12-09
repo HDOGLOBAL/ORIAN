@@ -11,7 +11,9 @@ export const { auth, handlers, signIn, signOut } = NextAuth({
   adapter: MongoDBAdapter(clientPromise),
   session: {
     strategy: "jwt",
-    maxAge: 60 * 60,
+    // One day from the last refresh. Activity refreshes the login every 15 minutes.
+    maxAge: 24 * 60 * 60,
+    updateAge: 15 * 60,
   },
 
   trustHost: true,

@@ -51,6 +51,14 @@ export async function requireAdmin() {
   throw new Error("Unauthorized: admin access required");
 }
 
+function loginExpiredResult() {
+  return {
+    success: false,
+    status: 401,
+    message: "Your login expired. Sign in again, then save the product.",
+  };
+}
+
 // Escapes regex special characters so user input can't cause ReDoS or break queries
 const escapeRegex = (value = "") =>
   String(value).replace(/[-[\]{}()*+?.,\\^$|#\s]/g, "\\$&");
@@ -2529,6 +2537,9 @@ export async function createProduct(data) {
         errors,
       };
     }
+    if (String(error?.message || "").includes("Unauthorized")) {
+      return loginExpiredResult();
+    }
     return {
       success: false,
       status: 500,
@@ -2745,6 +2756,9 @@ export async function updateProduct(productId, data) {
         message: "Validation failed",
         errors,
       };
+    }
+    if (String(error?.message || "").includes("Unauthorized")) {
+      return loginExpiredResult();
     }
 
     return {
