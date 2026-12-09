@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Search from "./Search";
 import Image from "next/image";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   AngelDownIcon,
   CartIcon,
@@ -16,6 +16,29 @@ import { getUiLanguage } from "@/utils/uiLanguage";
 import logo from "@/public/client/logo.png";
 import LanguageSwitcher from "./LnagSwither";
 
+function SuggestionList({ suggestions, onPick }) {
+  if (!suggestions.length) return null;
+
+  return (
+    <ul className="absolute left-0 right-0 top-full z-50 mt-1 max-h-72 overflow-auto rounded-xl border border-gray-200 bg-white text-left shadow-lg">
+      {suggestions.map((product) => (
+        <li key={product.id}>
+          <Link
+            href={`/shop/${product.id}`}
+            onClick={onPick}
+            className="block px-4 py-2 hover:bg-gray-50"
+          >
+            <span className="block text-sm text-gray-900">{product.name}</span>
+            {product.sku ? (
+              <span className="block text-xs text-gray-500">{product.sku}</span>
+            ) : null}
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export default function Header() {
   const pathname = usePathname();
   const router = useRouter();
@@ -23,6 +46,7 @@ export default function Header() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [suggestions, setSuggestions] = useState([]);
   const { cart } = useCart();
   const cartLengths = cart?.items?.length || 0;
   const lang = useDomain();
@@ -56,7 +80,39 @@ export default function Header() {
     setIsSearchOpen((prev) => !prev);
   };
 
+  const clearSuggestions = () => setSuggestions([]);
+
+  useEffect(() => {
+    const query = searchQuery.trim();
+    if (query.length < 2) {
+      setSuggestions([]);
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const response = await fetch(
+          `/api/products/suggest?q=${encodeURIComponent(query)}`,
+          { signal: controller.signal }
+        );
+        const data = await response.json();
+        if (!controller.signal.aborted) {
+          setSuggestions(Array.isArray(data.products) ? data.products : []);
+        }
+      } catch (error) {
+        if (error.name !== "AbortError") setSuggestions([]);
+      }
+    }, 250);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [searchQuery]);
+
   const handleSearch = () => {
+    clearSuggestions();
     if (searchQuery.trim()) {
       router.push(`/shop?search=${encodeURIComponent(searchQuery.trim())}`);
     } else {
@@ -115,7 +171,7 @@ export default function Header() {
             </nav>
 
             <div className="hidden lg:flex items-center">
-              <div className="flex h-16 w-[340px]" dir="ltr">
+              <div className="relative flex h-16 w-[340px]" dir="ltr">
                 <input
                   type="text"
                   placeholder={isRtl ? "חיפוש..." : "Search..."}
@@ -138,6 +194,7 @@ export default function Header() {
                 >
                   {getText("search")}
                 </button>
+                <SuggestionList suggestions={suggestions} onPick={clearSuggestions} />
               </div>
             </div>
 
@@ -164,7 +221,7 @@ export default function Header() {
 
       {/* Mobile search bar — always visible below header on small screens */}
       <div className="lg:hidden px-3 pb-3 bg-white">
-        <div className="flex w-full">
+        <div className="relative flex w-full">
           <input
             type="text"
             placeholder="Search..."
@@ -180,6 +237,7 @@ export default function Header() {
           >
             {getText("search")}
           </button>
+          <SuggestionList suggestions={suggestions} onPick={clearSuggestions} />
         </div>
       </div>
 
@@ -210,7 +268,7 @@ export default function Header() {
 
         {/* Mobile search */}
         <div className="pt-4 flex flex-col gap-2 w-full px-8 text-gray-600">
-          <div className="flex w-full h-16 mt-2">
+          <div className="relative flex w-full h-16 mt-2">
             <input type="text" placeholder="Search ..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} onKeyPress={handleKeyPress}
               className="flex-1 h-full pl-6 pr-4 border-2 border-gray-400 rounded-l-2xl rounded-r-none text-base text-black focus:outline-none focus:ring-0 focus:border-gray-400"
               style={{ height: '56px', borderRight: 'none', borderTopRightRadius: 0, borderBottomRightRadius: 0, fontSize: "16px" }} />
@@ -218,6 +276,13 @@ export default function Header() {
               style={{ height: '56px', borderTopLeftRadius: 0, borderBottomLeftRadius: 0 }}>
               {getText("search")}
             </button>
+            <SuggestionList
+              suggestions={suggestions}
+              onPick={() => {
+                clearSuggestions();
+                setIsMobileMenuOpen(false);
+              }}
+            />
           </div>
         </div>
       </div>
