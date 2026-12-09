@@ -25,7 +25,7 @@ import { subcategoryModel } from "@/models/sub-cat-models";
 import { europeanCountries } from "@/database/europe";
 import { asianCountries } from "@/database/asianCountry";
 import { normalizeViesCountryCode, parseEuVatInput } from "@/database/euVatRates";
-import { calculateVat } from "@/lib/calculateVat";
+import { calculateVat, roundMoney } from "@/lib/calculateVat";
 import sanitizeHtml from "sanitize-html";
 import Stripe from "stripe";
 const { userModel } = require("@/models/users-model");
@@ -3141,8 +3141,20 @@ export async function updateOrderInfoById(id, info = {}) {
       if (order) {
         const subtotal = parseFloat(order.totals?.subtotal) || 0;
         const discount = parseFloat(order.totals?.discount) || 0;
-        const tax = parseFloat(order.totals?.tax) || 0;
-        updateData["totals.grandTotal"] = subtotal - discount + shippingPrice + tax;
+        const goodsAfterDiscount = roundMoney(Math.max(0, subtotal - discount));
+        const shippingNet = roundMoney(shippingPrice);
+        let tax = roundMoney(parseFloat(order.totals?.tax) || 0);
+        const ratePercent = Number(order.vat?.ratePercent);
+        if (order.vat && Number.isFinite(ratePercent)) {
+          const taxableBase = roundMoney(goodsAfterDiscount + shippingNet);
+          tax = roundMoney((taxableBase * ratePercent) / 100);
+          updateData["totals.tax"] = tax;
+          updateData["vat.shippingNet"] = shippingNet;
+          updateData["vat.taxableBase"] = taxableBase;
+          updateData["vat.taxAmount"] = tax;
+          updateData["vat.grandTotal"] = roundMoney(taxableBase + tax);
+        }
+        updateData["totals.grandTotal"] = roundMoney(goodsAfterDiscount + shippingNet + tax);
       }
     }
 
