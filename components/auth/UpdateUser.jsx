@@ -6,6 +6,7 @@ import { useSession } from "next-auth/react";
 import Image from "next/image";
 import defaultImg from "@/public/default.png";
 import { accountRevalidate } from "@/utils/accountRevalidate";
+import { uploadImageFile } from "@/utils/uploadImageFile";
 
 export default function UpdateUser({ dbUser, lan }) {
   const { data: session, update } = useSession();
@@ -52,19 +53,9 @@ export default function UpdateUser({ dbUser, lan }) {
 
     // image upload ...............................
 
-    let result;
-    if (updates?.image) {
-      const data = new FormData();
-      data.append("image", updates?.image);
-
-      const response = await fetch(
-        "https://api.imgbb.com/1/upload?key=776520d87aad1b00203fd3ec267cec5b",
-        {
-          method: "POST",
-          body: data,
-        }
-      );
-      result = await response.json();
+    let imageUrl = typeof updates?.image === "string" ? updates.image : dbUser?.image;
+    if (updates?.image instanceof File) {
+      imageUrl = await uploadImageFile(updates.image);
     }
 
     // image upload ...............................
@@ -79,7 +70,7 @@ export default function UpdateUser({ dbUser, lan }) {
         id: updates.id,
         name: updates.name,
         contact: updates.contact,
-        image: result?.data?.url,
+        image: imageUrl,
       }),
     });
 
@@ -88,7 +79,7 @@ export default function UpdateUser({ dbUser, lan }) {
       user: {
         ...session?.user,
         name: updates.name,
-        image: result?.data?.url,
+        image: imageUrl,
       },
     });
 

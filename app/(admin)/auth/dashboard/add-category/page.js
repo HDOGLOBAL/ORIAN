@@ -4,6 +4,7 @@ import { addCategory, getManufacturers } from "@/database/queries";
 import { buildCategorySlugBase } from "@/utils/slugify";
 import { toast } from "react-toastify";
 import Image from "next/image";
+import { uploadImageFile } from "@/utils/uploadImageFile";
 
 const MAX_IMAGE_SIZE_MB = 5;
 
@@ -21,7 +22,6 @@ export default function AddCategoryForm() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [slugManual, setSlugManual] = useState(false);
-  const IMGBB_API_KEY = process.env.NEXT_PUBLIC_imageBB_key;
 
   useEffect(() => {
     const fetchManufacturers = async () => {
@@ -75,28 +75,7 @@ export default function AddCategoryForm() {
     setFormData((prev) => ({ ...prev, icon: "" }));
   };
 
-  const uploadImageToImgBB = async (imageFile) => {
-    const formDataUpload = new FormData();
-    formDataUpload.append("image", imageFile);
-
-    try {
-      const response = await fetch(
-        `https://api.imgbb.com/1/upload?key=${IMGBB_API_KEY}`,
-        {
-          method: "POST",
-          body: formDataUpload,
-        }
-      );
-
-      if (!response.ok) {
-        throw new Error("Image upload failed");
-      }
-      const data = await response.json();
-      return data.data.url;
-    } catch (error) {
-      throw error;
-    }
-  };
+  const uploadImageToImgBB = async (imageFile) => uploadImageFile(imageFile);
 
   const handleSubmit = async (e) => {
     e.preventDefault();

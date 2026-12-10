@@ -1017,6 +1017,7 @@ import {
   getSubcategoriesByCategory,
 } from "@/database/queries";
 import Image from "next/image";
+import { uploadImageFile } from "@/utils/uploadImageFile";
 
 export default function AddUpdate({ updateId = false }) {
   const router = useRouter();
@@ -1095,7 +1096,6 @@ export default function AddUpdate({ updateId = false }) {
     isActive: true,
   });
   const MAX_IMAGE_SIZE_MB = 5;
-  const IMGBB_API_KEY = process.env.NEXT_PUBLIC_imageBB_key;
 
   const getEntityId = (value) => {
     if (!value) return "";
@@ -1466,37 +1466,7 @@ export default function AddUpdate({ updateId = false }) {
     });
   };
 
-  const uploadImageToImgBB = async (imageFile) => {
-    if (!IMGBB_API_KEY) {
-      throw new Error("Image upload is not configured. Set NEXT_PUBLIC_imageBB_key and rebuild the app.");
-    }
-
-    const formData = new FormData();
-    formData.append("image", imageFile);
-
-    const response = await fetch(
-      `https://api.imgbb.com/1/upload?key=${IMGBB_API_KEY}`,
-      {
-        method: "POST",
-        body: formData,
-      }
-    );
-    const responseText = await response.text();
-    let data;
-
-    try {
-      data = JSON.parse(responseText);
-    } catch {
-      throw new Error(`ImgBB returned an unreadable response (HTTP ${response.status}).`);
-    }
-
-    if (!response.ok || data?.success !== true || !data?.data?.url) {
-      const detail = data?.error?.message || data?.message || `HTTP ${response.status}`;
-      throw new Error(`ImgBB upload failed: ${detail}`);
-    }
-
-    return data.data.url;
-  };
+  const uploadImageToImgBB = async (imageFile) => uploadImageFile(imageFile);
 
 
   const handleSubmit = async (e) => {
