@@ -1,13 +1,25 @@
+// Tried in order; the second is only called when the first fails.
+const RATE_URLS = [
+  "https://api.frankfurter.app/latest?from=EUR&to=USD,GBP",
+  "https://allratestoday.com/api/compat/frankfurter/latest?from=EUR&to=USD,GBP",
+];
+
 export async function getExchangeRates() {
-  try {
-    const res = await fetch("https://api.frankfurter.app/latest?from=EUR&to=USD,GBP", {
-      next: { revalidate: 3600 }, // cache for 1 hour
-    });
-    const data = await res.json();
-    return { usd: data.rates.USD, gbp: data.rates.GBP };
-  } catch {
-    return { usd: 1.08, gbp: 0.86 }; // fallback
+  for (const url of RATE_URLS) {
+    try {
+      const res = await fetch(url, {
+        next: { revalidate: 3600 }, // cache for 1 hour
+      });
+      if (!res.ok) continue;
+      const { rates } = await res.json();
+      if (rates?.USD > 0 && rates?.GBP > 0) {
+        return { usd: rates.USD, gbp: rates.GBP };
+      }
+    } catch {
+      // try the next source
+    }
   }
+  return { usd: 1.08, gbp: 0.86 }; // fallback
 }
  
 // Convert EUR price to target currency
