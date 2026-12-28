@@ -26,7 +26,12 @@ import { europeanCountries } from "@/database/europe";
 import { asianCountries } from "@/database/asianCountry";
 import { normalizeViesCountryCode, parseEuVatInput } from "@/database/euVatRates";
 import { calculateVat, roundMoney } from "@/lib/calculateVat";
-import { productPublicSlug } from "@/utils/slugify-seo";
+import {
+  chooseProductByPublicKey,
+  normalizePublicKey,
+  skuLoosePrefixRegex,
+  skuSlugMatchesPublicKey,
+} from "@/utils/slugify-seo";
 import sanitizeHtml from "sanitize-html";
 import Stripe from "stripe";
 const { userModel } = require("@/models/users-model");
@@ -688,6 +693,10 @@ export async function getCartByTrackingId(trackingId) {
           nameFr: product.nameFr,
           namePt: product.namePt,
           nameHe: product.nameHe,
+          nameDe: product.nameDe,
+          nameIt: product.nameIt,
+          sku: product.sku || "",
+          image: product.image || "",
           price: product.price,
           discountPrice: product.discountPrice,
           quantity: item.quantity,
@@ -905,6 +914,8 @@ export async function getProducts(filters = {}) {
         { nameFr: { $regex: escapeRegex(search), $options: "i" } },
         { nameEs: { $regex: escapeRegex(search), $options: "i" } },
         { nameHe: { $regex: escapeRegex(search), $options: "i" } },
+        { nameDe: { $regex: escapeRegex(search), $options: "i" } },
+        { nameIt: { $regex: escapeRegex(search), $options: "i" } },
         { descriptionPt: { $regex: escapeRegex(search), $options: "i" } },
         { descriptionFr: { $regex: escapeRegex(search), $options: "i" } },
         { descriptionEs: { $regex: escapeRegex(search), $options: "i" } },
@@ -1198,15 +1209,9 @@ export async function getProductById(productId) {
   return replaceMongoIdInObject(serializedProduct);
 }
 
-// Accepts the public product address or the old internal id.
+// Accepts the public product address, a raw product code, or the old internal id.
 export async function getProductByPublicKey(param) {
-  let key = String(param || "").trim();
-  try {
-    key = decodeURIComponent(key);
-  } catch {
-    // Keep the raw value when the address is not encoded.
-  }
-  key = key.toLowerCase();
+  const key = normalizePublicKey(param);
   if (!key) return null;
 
   if (/^[a-f0-9]{24}$/.test(key)) {
@@ -1218,37 +1223,38 @@ export async function getProductByPublicKey(param) {
     return getProductById(tail[1]);
   }
 
-  const first = key.split("-")[0];
-  if (!first) return null;
+  const lookupKey = slugify(key) || key;
+  const parts = lookupKey.split("-").filter(Boolean);
+  if (!parts.length) return null;
 
   await dbConnect();
-  const candidates = await productModel
-    .find({ sku: new RegExp("^" + escapeRegex(first), "i") })
-    .select("name sku")
-    .limit(200)
+
+  const exactSku = await productModel
+    .findOne({ sku: new RegExp("^" + escapeRegex(key) + "$", "i") })
+    .select("_id")
     .lean();
+  if (exactSku) return getProductById(exactSku._id.toString());
 
-  let exact = null;
-  let exactSkuLength = -1;
-  let prefix = null;
-  let prefixSkuLength = -1;
+  let chosen = null;
+  for (let length = 1; length <= parts.length; length += 1) {
+    const prefix = parts.slice(0, length).join("-");
+    const regex = skuLoosePrefixRegex(prefix);
+    if (!regex) break;
 
-  for (const candidate of candidates) {
-    const skuSlug = slugify(candidate.sku);
-    if (!skuSlug || !(key === skuSlug || key.startsWith(`${skuSlug}-`))) continue;
-    const canonical = productPublicSlug(candidate);
-    if (key === canonical && skuSlug.length > exactSkuLength) {
-      exact = candidate;
-      exactSkuLength = skuSlug.length;
-      continue;
+    const candidates = await productModel
+      .find({ sku: regex })
+      .select("name sku")
+      .limit(250)
+      .lean();
+
+    const matches = candidates.filter((candidate) => skuSlugMatchesPublicKey(candidate.sku, lookupKey));
+    if (matches.length) {
+      chosen = chooseProductByPublicKey(matches, lookupKey);
+      break;
     }
-    if (skuSlug.length > prefixSkuLength) {
-      prefix = candidate;
-      prefixSkuLength = skuSlug.length;
-    }
+    if (candidates.length < 250) break;
   }
 
-  const chosen = exact || prefix;
   if (!chosen) return null;
   return getProductById(chosen._id.toString());
 }
